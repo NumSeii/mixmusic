@@ -207,12 +207,13 @@ func (s *shell) history(c *ui.Context) {
 }
 
 // serviceLibrary shows a service's playlists, albums and followed artists,
-// then its liked songs.
+// then its liked songs. A list that came in part shows what came, and
+// says how much, with Try again.
 func (s *shell) serviceLibrary(c *ui.Context, key string,
 	playlists *loaded[[]media.Playlist], albums *loaded[[]media.Album], artists *loaded[[]media.Artist],
 	liked func(c *ui.Context)) {
 	for _, l := range []error{playlists.err, albums.err, artists.err} {
-		if l != nil {
+		if _, short := media.Short(l); l != nil && !short {
 			s.problem(c, l, func() {
 				s.forget(key + ":playlists")
 				s.forget(key + ":albums")
@@ -221,12 +222,17 @@ func (s *shell) serviceLibrary(c *ui.Context, key string,
 			break
 		}
 	}
+	source := media.Source(key)
+	s.shortListLine(c, key+"-playlists", "playlists", source, playlists.err, func() { s.refetch(key + ":playlists") })
+	s.shortListLine(c, key+"-albums", "albums", source, albums.err, func() { s.refetch(key + ":albums") })
+	s.shortListLine(c, key+"-artists", "artists", source, artists.err, func() { s.refetch(key + ":artists") })
 	if !playlists.done || !albums.done || !artists.done {
 		s.loading(c)
 	}
-	// The user makes playlists on YouTube Music: theirs show, if none yet.
+	// The user makes playlists on YouTube Music: theirs show, if none yet,
+	// or those that came of a list that came in part.
 	var links func()
-	if key == "youtube" && playlists.done && playlists.err == nil {
+	if key == "youtube" && playlists.done && listCame(playlists.err) {
 		links = func() {
 			if s.link(c, "new-youtube-playlist", "new playlist") {
 				s.promptName("New playlist on YouTube Music", "Name", "", "create", func(name string) {
@@ -243,25 +249,36 @@ func (s *shell) serviceLibrary(c *ui.Context, key string,
 		more = s.youtubeLibraryItems
 	}
 	// The playlists of others the user collaborates on have a shelf of
-	// their own.
-	if slices.ContainsFunc(playlists.value, func(p media.Playlist) bool { return !collaboration(p) }) || links != nil {
+	// their own. Each shelf builds the tiles near the view alone, for a
+	// library of hundreds.
+	var own []int
+	for i, p := range playlists.value {
+		if !collaboration(p) {
+			own = append(own, i)
+		}
+	}
+	if len(own) > 0 || links != nil {
 		s.shelfWith(c, key+"-playlists", "Playlists", links, func() {
-			for i, p := range playlists.value {
-				if !collaboration(p) {
-					s.playlistTileWith(c, key+"-playlist-"+count(i), p, more)
-				}
-			}
+			s.nearShelfTiles(c, key+"-playlists", len(own), func(j int) {
+				i := own[j]
+				s.playlistTileWith(c, key+"-playlist-"+count(i), playlists.value[i], more)
+			})
 		})
 	}
 	s.collaborationsShelf(c, key, playlists.value, more)
 	if len(albums.value) > 0 {
-		s.shelf(c, key+"-albums", "Albums", func() { s.albumTiles(c, key+"-album", albums.value) })
+		s.shelf(c, key+"-albums", "Albums", func() {
+			groups := s.albumGroups(key+"-album", albums.value)
+			s.nearShelfTiles(c, key+"-albums", len(groups), func(i int) {
+				s.albumTile(c, key+"-album-"+count(i), s.preferredVersion(groups[i]))
+			})
+		})
 	}
 	if len(artists.value) > 0 {
 		s.shelf(c, key+"-artists", "Artists you follow", func() {
-			for i, a := range artists.value {
-				s.artistTile(c, key+"-artist-"+count(i), a)
-			}
+			s.nearShelfTiles(c, key+"-artists", len(artists.value), func(i int) {
+				s.artistTile(c, key+"-artist-"+count(i), artists.value[i])
+			})
 		})
 	}
 	liked(c)
@@ -322,8 +339,8 @@ func (s *shell) youtubeLibrary(c *ui.Context) {
 	col := s.svc.Collection
 	s.serviceLibrary(c, "youtube",
 		s.youtubePlaylists(),
-		fetch(s, "youtube:albums", col.YouTubeAlbums),
-		fetch(s, "youtube:artists", col.YouTubeArtists),
+		s.youtubeAlbums(),
+		s.youtubeArtists(),
 		func(c *ui.Context) {
 			s.youtubeSongsList(c)
 			s.sectionTitle(c, "Liked on YouTube Music")

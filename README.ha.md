@@ -244,10 +244,15 @@ hanyar sadarwa, sabar sauti, allo da GPU, amma ba ya ganin babban fayil ɗin
 gidanka ko kaɗan. MixMusic yana adana saitunansa da ɗakin waƙoƙinsa a
 `~/.var/app/io.github.fzn0x.mixmusic`, a keɓe daga kwafin `.deb`, `.rpm`,
 AppImage ko kundi, kuma duka biyun na iya gudana a lokaci guda. Don kawo
-saituna da ɗakin waƙoƙin wani kwafi, rufe duka biyun, kwafi `settings.json`,
-`library.json`, `queue.json` da babban fayil ɗin `addons` daga
-`~/.config/MixMusic` zuwa `~/.var/app/io.github.fzn0x.mixmusic/config/MixMusic`,
-sannan ka sake shiga asusunka: shigarwa suna nan a keyring na ɗayan kwafin.
+saituna da ɗakin waƙoƙin wani kwafi, rufe duka biyun, sannan ka kwafi
+`settings.json`, `library.json`, `queue.json`, `positions.json` da manyan
+fayilolin `addons` da `mix-covers` daga `~/.config/MixMusic` zuwa
+`~/.var/app/io.github.fzn0x.mixmusic/config/MixMusic`. Ka rufe duka biyun da
+farko: MixMusic da ke aiki yana riƙe `library.json` da yawancin sauran
+fayiloli a cikin ƙwaƙwalwa, kuma idan ya sake adanawa yana rubutawa a kan
+fayil ɗin da aka kwafa. Sannan ka sake shiga asusunka: shigarwa suna nan a
+keyring na ɗayan kwafin. [Shafin bayanai da sirri](docs/data-and-privacy.md#the-data-folder)
+yana bayyana abin da kowane fayil yake ɗauke da shi.
 
 A Flatpak, farawa idan ka shiga kwamfuta yana bi ta kwamfutarka, wadda za ta
 iya tambayarka da farko, kuma yt-dlp naka na kanka dole ne ya kasance a
@@ -423,7 +428,7 @@ ac3/                 an AC-3 and E-AC-3 decoder in pure Go, written from ATSC A/
 webm/                the audio of WebM files: packets, times and seeking
 mp4/                 the audio of MP4 files: packets, times and seeking
 resample/            sample rate conversion, with Kaiser-windowed sincs
-lyrics/              synced lyrics from Unison and LRCLIB, and translations
+lyrics/              synced lyrics from Better Lyrics, Unison and LRCLIB, and translations
 brand/               MixMusic's logo, for code that draws it
 ```
 
@@ -550,8 +555,9 @@ An gina MixMusic a kan waɗannan ayyuka:
   AppImage.
 - **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**, wanda yake samo sautin
   waƙoƙin da MixMusic ba zai iya samowa da kansa ba.
+- **[Better Lyrics](https://betterlyrics.org)**, sabis da ke adana kalmomin waƙa masu daidaita kalma bayan kalma.
 - **[Unison](https://unison.betterlyrics.org)**, buɗaɗɗen maʼajiyar kalmomin
-  waƙa da jamaʼa ke bayarwa, a ƙarƙashin ODbL, da **[LRCLIB](https://lrclib.net)**,
+  waƙa da jamaʼa ke bayarwa, a ƙarƙashin Unison Community License, da **[LRCLIB](https://lrclib.net)**,
   buɗaɗɗiyar maʼajiyar kalmomin waƙa masu daidaita da waƙar.
 - **[kagome](https://github.com/ikawaha/kagome)**, mai nazarin tsarin kalmomin
   Japananci wanda yake karanta kanji na kalmomin waƙa don romaji ɗinsu,

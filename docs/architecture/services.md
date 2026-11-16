@@ -7,11 +7,19 @@
   `Playlist.ReadOn` reads on a page at a time, asks again after 1, 2 and
   4 seconds for a page that fails, and stops at `MaxTracks`, 20,000, past
   which the playlist is `Cut`. `Catalog.Playlist` reads one whole, for
-  what takes all of it, as a download or a plugin.
+  what takes all of it, as a download or a plugin. A service that leaves
+  items out of a page, as Spotify's local files, tells how many by kind
+  in `Playlist.Unplayable` (`ReadOnCounting` adds the pages up), and
+  `playlistgap.go` shows them under the header with the explicit songs
+  the settings hide, for a playlist of any service.
 - **`internal/youtube`** reads YouTube Music through the API its website uses:
   search, suggestions (searches, then songs, albums, artists and
   playlists), the home and explore pages, charts, moods and genres, albums,
-  artists, playlists, related tracks, radios and plain lyrics. Below a
+  artists, playlists, related tracks, radios and plain lyrics. A page of
+  a list that has more ends in an item with the token of the next: a
+  playlist sorted by Top voted wraps it in a `commandExecutorCommand`,
+  beside a command that refreshes the votes, and `continuationToken`
+  reads either (#626). Below a
   playlist the user owns, YouTube Music suggests songs to add, five at a
   time: the playlist's `Suggest` is the token of the first, and each
   answer has the token of a refresh, for the next (`PlaylistSuggestions`).
@@ -20,7 +28,19 @@
   liked songs, playlists, albums, subscriptions, likes, dislikes and
   saves, songs saved to the library apart from likes, by the feedback
   tokens of their menus in the queue of their "next", and it deletes the playlists the user made, which it tells from
-  those they saved by the menus YouTube sends with them. An add of a
+  those they saved by the menus YouTube sends with them. The lists of
+  the library, its playlists, albums, artists, songs and podcasts, are
+  read a page at a time by their continuation tokens, up to 1,000 pages
+  (`libraryList`, `maxLibraryPages`); a page past the first that fails
+  is tried again on `media.PageWaits` (`media.TryPage`), and each item
+  comes once, by its ID. A list that stops short, at a page that still
+  fails, at a token that names a page read before, or at the bound
+  (`Cut`), comes with what was read and a `media.ShortList` with no
+  `Total`, as YouTube Music counts none of these lists; `shortlist.go`
+  shows it as "Showing the first 1,200 songs", with Try again. The app
+  gives these lists 20 minutes to come rather than fetch's minute
+  (`wholeList`), and while Songs in your library isn't whole, a song's
+  menu asks `SongSaved` of the song as it opens (`savedApart`). An add of a
   video the playlist holds already YouTube refuses, offering in its
   answer the same add with its check skipped (`DEDUPE_OPTION_SKIP`):
   that, not the answer's words, which are in the account's language,
@@ -72,7 +92,20 @@
   dislike a song and take the dislike back).
 - **`internal/spotify`** signs in with PKCE on a loopback callback, refreshes
   tokens, reads the Web API (search, albums, artists, playlists, the
-  library), and controls Spotify Connect devices. It changes the
+  library), and controls Spotify Connect devices. The lists of the
+  user's library are read whole (`librarylists.go`): their playlists,
+  saved albums and shows by offset, the first page, then the pages its
+  count tells of, 3 at a time, as a 429 is waited out once, and on while
+  the last names a next, up to the offset bound of 100,000; the artists
+  they follow by cursor, a page at a time. A page past the first that
+  fails is tried again on `media.PageWaits` (`media.TryPage`), and each
+  item comes once, by its ID. A list that stops short, at a page that
+  fails, at a page of nothing or of nothing new that names a next, or at
+  the bound, comes with what was read and a `media.ShortList`, which
+  tells how many of how many came; `shortlist.go` shows it, as "Showing
+  200 of 250 playlists" with Try again, in the library and its menus, for
+  any service's list. Home reads one page of the playlists and of the
+  albums, so as not to wait. It changes the
   playlists the user may: adds tracks, moves one by its place in the
   playlist, which only a playlist whose items MixMusic all shows has, and
   makes one of the user's collaborative, off their profile, as Spotify
@@ -86,6 +119,11 @@
   with `DELETE /playlists/{id}/followers`. Spotify lists that route as
   removed in February 2026, with `DELETE /me/library` in its place; it
   still answered for that app's Client ID, made before then.
+  A 429 waits for its Retry-After once, if it is 5 seconds or less. A
+  background read of a long list (`media.WithPageWait`, as the playlist
+  page does) waits up to `media.MaxPageWait`, 60 seconds, once for each
+  page, tells the time left, and stops with its context. `APIError.RetryAfter`
+  keeps what Spotify asked. A 403 in plain text is a refusal, never a wait.
 - **`internal/sysproxy`** picks the proxy of every request MixMusic makes,
   as the `Proxy` of `http.DefaultTransport`, which the clients use or
   clone: the environment's (`HTTPS_PROXY` and the like) when it names

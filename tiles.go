@@ -449,7 +449,19 @@ func (s *shell) itemShelf(c *ui.Context, key string, sh media.Shelf) {
 			tracks = append(tracks, *it.Track)
 		}
 	}
-	s.shelf(c, key, sh.Title, func() {
+	var links func()
+	if len(tracks) > 0 {
+		// The buttons play what the page's buttons do: PlayAll, in order.
+		links = func() {
+			if s.iconButton(c, key+"-play", "play", "Play "+sh.Title, false, 18).Clicked() {
+				s.p.PlayAll(tracks, false)
+			}
+			if len(tracks) > 1 && s.iconButton(c, key+"-shuffle", "shuffle", "Shuffle "+sh.Title, false, 18).Clicked() {
+				s.shuffled(tracks)
+			}
+		}
+	}
+	s.shelfWith(c, key, sh.Title, links, func() {
 		// The tiles far to either side take their room, and build nothing.
 		n := len(sh.Items)
 		from, to := s.nearTiles(c, key, n)
@@ -480,4 +492,21 @@ func (s *shell) nearTiles(c *ui.Context, key string, n int) (from, to int) {
 	from = min(max(int((x-w)/step), 0), n)
 	to = min(max(int(math.Ceil(float64((x+2*w)/step))), from), n)
 	return from, to
+}
+
+// nearShelfTiles builds, of the n art tiles of the shelf keyed key, those
+// near the view (nearTiles) with tile, which is given each one's place:
+// those far to either side take their room, and build nothing.
+func (s *shell) nearShelfTiles(c *ui.Context, key string, n int, tile func(i int)) {
+	from, to := s.nearTiles(c, key, n)
+	step := s.lk.tileWidth() + s.lk.gap
+	if from > 0 {
+		ui.Box(c).Width(float32(from)*step - s.lk.gap).Shrink(0)
+	}
+	for i := from; i < to; i++ {
+		tile(i)
+	}
+	if to < n {
+		ui.Box(c).Width(float32(n-to)*step - s.lk.gap).Shrink(0)
+	}
 }

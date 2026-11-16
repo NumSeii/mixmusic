@@ -171,7 +171,7 @@ func (s *shell) queueRow(c *ui.Context, i int, it player.Item, current bool) {
 			})
 		})
 		if t.DurationMs > 0 {
-			ui.Text(c, clock(ms(t.DurationMs))).FontSize(k.captionSize()).TextColor(sub).FontFeatures("tnum")
+			ui.Text(c, clockLength(ms(t.DurationMs))).FontSize(k.captionSize()).TextColor(sub).FontFeatures("tnum")
 		}
 		if !current && hovered {
 			if s.iconButton(c, "q-remove-"+it.UID, "close", "Remove "+t.Title+" from the queue", false, 14).Clicked() {
@@ -519,6 +519,10 @@ func (s *shell) trackMenuAt(m *ui.Menu, t media.Track, queued int) {
 	case queued >= 0:
 		if m.Item("Play").Chosen() {
 			s.p.PlayAt(queued)
+		}
+		if queued != s.st.Index && m.Item("Play next").Chosen() {
+			s.p.PlayNextAt(queued)
+			s.notes = append(s.notes, notice(t.Title+" plays next"))
 		}
 		if queued != s.st.Index && m.Item("Remove from the queue").Chosen() {
 			s.p.RemoveAt(queued)

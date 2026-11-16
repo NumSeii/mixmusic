@@ -232,11 +232,15 @@ The Flatpak runs MixMusic in a sandbox, which sees the network, the sound
 server, the display and the GPU, and none of your home folder. MixMusic
 keeps its settings and library in `~/.var/app/io.github.fzn0x.mixmusic`,
 apart from a `.deb`, `.rpm`, AppImage or archive copy, and both can run at
-once. To bring a copy's settings and library over, quit both, copy
-`settings.json`, `library.json`, `queue.json` and the `addons` folder from
-`~/.config/MixMusic` into `~/.var/app/io.github.fzn0x.mixmusic/config/MixMusic`,
-and sign in to your accounts again: sign-ins stay in the other copy's
-keyring.
+once. To bring a copy's settings and library over, quit both, then copy
+`settings.json`, `library.json`, `queue.json`, `positions.json` and the
+`addons` and `mix-covers` folders from `~/.config/MixMusic` into
+`~/.var/app/io.github.fzn0x.mixmusic/config/MixMusic`. Quit both first:
+a running MixMusic keeps `library.json` and most other files in memory
+and writes over a copied one at its next save. Then sign in to your
+accounts again: sign-ins stay in the other copy's keyring. The
+[data and privacy page](docs/data-and-privacy.md#the-data-folder) says
+what each file holds.
 
 In the Flatpak, start at login goes through your desktop, which may ask
 you first, and a yt-dlp of your own must be in
@@ -409,7 +413,7 @@ ac3/                 an AC-3 and E-AC-3 decoder in pure Go, written from ATSC A/
 webm/                the audio of WebM files: packets, times and seeking
 mp4/                 the audio of MP4 files: packets, times and seeking
 resample/            sample rate conversion, with Kaiser-windowed sincs
-lyrics/              synced lyrics from Unison and LRCLIB, and translations
+lyrics/              synced lyrics from Better Lyrics, Unison and LRCLIB, and translations
 brand/               MixMusic's logo, for code that draws it
 ```
 
@@ -463,6 +467,8 @@ talks to:
 - **Spotify,** once you sign in: your library, your Spotify Connect devices,
   and Spotify's player, loaded from `sdk.scdn.co`, when Spotify plays in
   MixMusic.
+- **Better Lyrics:** the title, first artist, album and length of the track
+  that plays, to find its lyrics, once it has an album and a length.
 - **Unison:** the video ID of the track that plays, or, without one, its
   title, artists, album and length, to find its lyrics. Only while you
   turn on translate, or romanize, beside the lyrics, the lyrics of the
@@ -533,8 +539,10 @@ MixMusic is built on these projects:
   the AppImages.
 - **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**, which finds the audio of
   the tracks MixMusic can't find itself.
+- **[Better Lyrics](https://betterlyrics.org)**, whose service keeps lyrics
+  timed word by word.
 - **[Unison](https://unison.betterlyrics.org)**, the open, crowdsourced database of
-  lyrics, under the ODbL, and **[LRCLIB](https://lrclib.net)**, the open
+  lyrics, under the Unison Community License, and **[LRCLIB](https://lrclib.net)**, the open
   database of synced lyrics.
 - **[kagome](https://github.com/ikawaha/kagome)**, the Japanese
   morphological analyser that reads the kanji of lyrics for their romaji,

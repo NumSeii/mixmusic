@@ -73,6 +73,10 @@ var lyricStyles = []lyricStyle{
 		family: faceMaterial, weight: 500, size: 1.5, leading: 1.4,
 		dim: 0.5, fade: 0.05, floor: 0.25, blur: 0.5, maxBlur: 2, cover: 14, scrim: 0.62,
 	},
+	{
+		id: settings.LyricStyleKinetic, name: "Kinetic", about: "One centered line appears word by word on a black or white background.",
+		family: faceArchivo, weight: 800, size: 3.2, leading: 1.05, scrim: 1,
+	},
 }
 
 // lyricStyleOf is the style with the id, or the first, for one it doesn't

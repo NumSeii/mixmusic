@@ -42,12 +42,14 @@ const (
 	// LyricStyleSpotlight is Selawik Bold, very large, the lines away from
 	// the one sung blurred hard.
 	LyricStyleSpotlight LyricStyle = "spotlight"
+	// LyricStyleKinetic reveals the words of a single centered line.
+	LyricStyleKinetic LyricStyle = "kinetic"
 )
 
 // LyricStyles are the lyrics' styles, in the order the settings list them.
 // The first is the one a new install has, and the one a style the settings
 // don't know becomes.
-var LyricStyles = []LyricStyle{LyricStyleSpotlight, LyricStyleGlow, LyricStyleFocus, LyricStyleSimple, LyricStyleBold, LyricStyleCalm}
+var LyricStyles = []LyricStyle{LyricStyleSpotlight, LyricStyleGlow, LyricStyleFocus, LyricStyleSimple, LyricStyleBold, LyricStyleCalm, LyricStyleKinetic}
 
 // The bounds of the scale of the full-screen lyrics' text (LyricsSize), and
 // the step the settings move it by.
@@ -63,8 +65,7 @@ const (
 type LyricBallMotion string
 
 const (
-	// LyricBallMix has a different motion for each line, in an order the
-	// line's place in the song sets.
+	// LyricBallMix varies the motion with each line of the lyrics.
 	LyricBallMix LyricBallMotion = "mix"
 	// LyricBallHop is one arc, as the hops between words are.
 	LyricBallHop LyricBallMotion = "hop"
@@ -77,7 +78,7 @@ const (
 	// LyricBallDive has it rise a little, as to gather itself, and drop to the
 	// next line in one swoop.
 	LyricBallDive LyricBallMotion = "dive"
-	// LyricBallRicochet has it bounce off the right edge of the lyrics and
+	// LyricBallRicochet has it bounce off an edge of the lyrics and
 	// their floor on its way to the next line.
 	LyricBallRicochet LyricBallMotion = "ricochet"
 )

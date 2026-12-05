@@ -91,6 +91,18 @@ type ballPlan struct {
 	field ui.Rect
 }
 
+// variant is stable for the same lyrics and line, including after a seek.
+func (pl *ballPlan) variant() uint32 {
+	h := uint32(2166136261)
+	for _, w := range pl.words {
+		for i := 0; i < len(w.Text); i++ {
+			h = (h ^ uint32(w.Text[i])) * 16777619
+		}
+		h = (h ^ uint32(w.StartMs)) * 16777619
+	}
+	return (h ^ uint32(pl.line)*0x9e3779b9) | 2
+}
+
 // ballPose is how the ball looks at a time: where it is, how squashed, how
 // grown, and the ring a landing spreads.
 type ballPose struct {
@@ -118,8 +130,7 @@ func (pl *ballPlan) hopLen(k int) time.Duration {
 
 // flight is when the ball sets out for the next line, and when it lands
 // there: as the first word of that line starts. It sets out in time to take
-// the motion's full time, but not before it has been on its last word for
-// ballRest, so that where lines follow each other fast the motion is squeezed.
+// the motion's full time, but not while any earlier word is still being sung.
 // ok is false where there is no flight.
 func (pl *ballPlan) flight() (begin, end time.Duration, ok bool) {
 	n := len(pl.words)
@@ -127,8 +138,80 @@ func (pl *ballPlan) flight() (begin, end time.Duration, ok bool) {
 		return 0, 0, false
 	}
 	end = pl.next.at
-	begin = max(end-pl.motion.takes, ms(pl.words[n-1].StartMs)+ballRest)
+	begin = max(end-pl.motion.takes, pl.finished(n-1))
 	return begin, end, end-begin >= pl.motion.least
+}
+
+// finished is the end of all words begun by k, or a short rest when their
+// end times are unavailable. Earlier voices may still be singing.
+func (pl *ballPlan) finished(k int) time.Duration {
+	end := ms(pl.words[k].StartMs)
+	if pl.words[k].EndMs <= pl.words[k].StartMs {
+		end += ballRest
+	}
+	for _, w := range pl.words[:k+1] {
+		if w.EndMs > w.StartMs {
+			end = max(end, ms(w.EndMs))
+		}
+	}
+	return end
+}
+
+// roamWindow is the time after a word has ended and before the ball must
+// leave for the next one. A sustained or untimed word isn't a pause.
+func (pl *ballPlan) roamWindow(k int) (time.Duration, time.Duration, bool) {
+	n := min(len(pl.words), len(pl.spots))
+	if k < 0 || k >= n || pl.words[k].EndMs <= pl.words[k].StartMs {
+		return 0, 0, false
+	}
+	begin := pl.finished(k)
+	var end time.Duration
+	if k+1 < n {
+		end = ms(pl.words[k+1].StartMs) - max(pl.hopLen(k), 0)
+	} else {
+		var ok bool
+		end, _, ok = pl.flight()
+		if !ok {
+			return 0, 0, false
+		}
+	}
+	minimum := 750 * time.Millisecond
+	if k == n-1 {
+		minimum = 250 * time.Millisecond
+	}
+	return begin, end, end-begin >= minimum
+}
+
+// roam returns to its starting point before the next hop. Its cycles are tied
+// to song time, with a gentle envelope at both ends.
+func (pl *ballPlan) roam(at, begin, end time.Duration, c ballPoint) ballPoint {
+	duration := end - begin
+	u := float64(at-begin) / float64(duration)
+	ramp := min(duration/3, 500*time.Millisecond)
+	envelope := math.Min(1, math.Min(float64(at-begin)/float64(ramp), float64(end-at)/float64(ramp)))
+	envelope = math.Max(0, envelope)
+	envelope = envelope * envelope * (3 - 2*envelope)
+	cycles := max(1, int(duration/(2*time.Second)))
+	phase := 2 * math.Pi * float64(cycles) * u
+	variant := pl.variant() ^ uint32(begin/time.Millisecond)
+	amplitude := min(pl.size*(0.55+float32((variant>>1)%5)*0.1), 65)
+	dir := float32(1)
+	if variant&1 != 0 {
+		dir = -1
+	}
+	x := c.x + dir*amplitude*float32(envelope*math.Sin(phase))
+	height := 1 - math.Cos(phase)
+	if variant&8 != 0 {
+		height = 1 - math.Cos(2*phase)
+	}
+	y := c.y - amplitude*float32(envelope*height*0.55)
+	if pl.field.W > 2*pl.radius && c.x >= pl.field.X+pl.radius && c.x <= pl.field.X+pl.field.W-pl.radius {
+		x = max(pl.field.X+pl.radius, min(x, pl.field.X+pl.field.W-pl.radius))
+	}
+	if pl.field.H > 2*pl.radius && c.y >= pl.field.Y+pl.radius && c.y <= pl.field.Y+pl.field.H-pl.radius {
+		y = max(pl.field.Y+pl.radius, min(y, pl.field.Y+pl.field.H-pl.radius))
+	}
+	return ballPoint{x, y}
 }
 
 // pose returns how the ball looks at the song's time at. Where still is set,
@@ -163,6 +246,11 @@ func (pl *ballPlan) pose(at time.Duration, still bool) ballPose {
 		return po
 	}
 	po.landed(at-start(k), pl.spots[k], k == 0, true)
+	if begin, end, ok := pl.roamWindow(k); ok && at >= begin && at < end {
+		p := pl.roam(at, begin, end, c)
+		po.x, po.y = p.x, p.y
+		return po
+	}
 	if k+1 < n {
 		next, hop := start(k+1), pl.hopLen(k)
 		if hop > 0 && at >= next-hop {
@@ -192,7 +280,7 @@ func (pl *ballPlan) pose(at time.Duration, still bool) ballPose {
 	po.ring, po.ringU, po.ringBig = ring, ringU, ringBig
 	dur := end - begin
 	u := float32(at-begin) / float32(dur)
-	g := ballGeo{size: pl.size, radius: r, field: pl.field}
+	g := ballGeo{size: pl.size, radius: r, field: pl.field, variant: pl.variant()}
 	path := pl.motion.legs(c, b, g)
 	p, since := path.at(c, u, dur)
 	po.x, po.y, po.flying = p.x, p.y, true
@@ -278,6 +366,11 @@ func (pl *ballPlan) wake(at time.Duration) time.Duration {
 			return 0
 		}
 	}
+	for k := 0; k < n; k++ {
+		if begin, end, ok := pl.roamWindow(k); ok && moves(begin, end) {
+			return 0
+		}
+	}
 	if begin, end, ok := pl.flight(); ok && moves(begin, end+ballRing) {
 		return 0
 	}
@@ -323,6 +416,7 @@ func ballStops(words []lyrics.Word, spots []ballPoint) ([]lyrics.Word, []ballPoi
 	stops, at := make([]lyrics.Word, 0, n), make([]ballPoint, 0, n)
 	for _, i := range idx {
 		if len(stops) > 0 && words[i].StartMs <= stops[len(stops)-1].StartMs {
+			stops[len(stops)-1].EndMs = max(stops[len(stops)-1].EndMs, words[i].EndMs)
 			continue
 		}
 		stops, at = append(stops, words[i]), append(at, spots[i])

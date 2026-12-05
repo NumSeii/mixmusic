@@ -55,7 +55,9 @@ type stageState struct {
 	glided bool
 	// ball is what the line sung tells the ball of itself, which the overlay
 	// over the lyrics paints it from (lyricsballrig.go).
-	ball ballRig
+	ball         ballRig
+	kineticClock sungLine
+	kineticInk   ui.Color
 }
 
 // stageLook is what sets the height of the stage's lines: the style, the
@@ -129,8 +131,18 @@ func (s *shell) lyricStage(c *ui.Context) {
 		// focus. Not the panel: DialogBase makes it clickable, and a click
 		// takes Space, which plays and pauses.
 		ui.Box(c.Key("stage-focus")).Absolute().Top(0).Left(0).Size(1, 1).Label("Full-screen lyrics").Focusable().AutoFocus().FocusRing(false)
-		s.stageGround(c, panel, t, style)
+		if style.id == settings.LyricStyleKinetic {
+			panel.Background(ui.Color{A: 255})
+			s.stage.kineticInk = stageInk
+		} else {
+			s.stageGround(c, panel, t, style)
+		}
 		s.stageKeys(c)
+		if style.id == settings.LyricStyleKinetic {
+			ui.Column(c).Size(w, h).Children(func() { s.lyricsWith(c, lyricsOptions{stage: &style}) })
+			s.stageClose(c)
+			return
+		}
 		margin := max(24, 0.03*w)
 		left := min(max(0.26*w, 190), 380)
 		cover := min(left, 0.42*h)
@@ -206,11 +218,15 @@ func (s *shell) stageCover(c *ui.Context, t media.Track, size float32, st lyricS
 
 // stageClose is the button that closes the stage, at its top right.
 func (s *shell) stageClose(c *ui.Context) {
+	ink := stageInk
+	if s.set.LyricsStyle == settings.LyricStyleKinetic {
+		ink = s.stage.kineticInk
+	}
 	b := s.buttonBase(c.Key("stage-close")).Absolute().Top(20).Right(20).Size(40, 40).Radius(20).Label("Close full-screen lyrics").Cursor(ui.CursorPointer).Tooltip("Close")
 	if b.Hovered() {
-		b.Background(stageInk.Alpha(0.16))
+		b.Background(ink.Alpha(0.16))
 	}
-	b.Children(func() { ui.Icon(c, icon("close")).FontSize(18).TextColor(stageInk) })
+	b.Children(func() { ui.Icon(c, icon("close")).FontSize(18).TextColor(ink) })
 	if b.Clicked() {
 		s.stage.open = false
 	}

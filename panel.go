@@ -10,6 +10,7 @@ import (
 
 	"github.com/fzn0x/mixmusic/internal/media"
 	"github.com/fzn0x/mixmusic/internal/player"
+	"github.com/fzn0x/mixmusic/internal/settings"
 	"github.com/fzn0x/mixmusic/lyrics"
 )
 
@@ -318,9 +319,14 @@ func (s *shell) lyricsWith(c *ui.Context, o lyricsOptions) {
 	ly := l.value
 	if ls.track != t.ID {
 		ls.track, ls.panel.scrolled, ls.page.scrolled, ls.stage.scrolled = t.ID, -1, -1, -1
+		s.stage.kineticClock = sungLine{}
 	}
 	synced := ly.Synced && !s.set.LyricsPlain
 	x := s.lyricsChoicesWith(c, t, ly, where, lyricsChoiceOptions{quiet: o.stage != nil})
+	if o.stage != nil && o.stage.id == settings.LyricStyleKinetic && synced {
+		s.kineticLyrics(c, ly, x, *o.stage)
+		return
+	}
 	if o.stage == nil {
 		s.lyricsShareBar(c, t, ly, where)
 		if ly.Note != "" {

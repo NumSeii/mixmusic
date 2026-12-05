@@ -27,6 +27,65 @@ func testBallPlan(motion settings.LyricBallMotion) ballPlan {
 
 func ballNear(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
 
+func TestBallVariantsUseDifferentEdges(t *testing.T) {
+	a, b := ballPoint{300, 250}, ballPoint{250, 400}
+	geo := ballGeo{size: 50, radius: 5, field: ui.Rect{X: 0, Y: 0, W: 600, H: 600}, variant: 2}
+	right := ricochetLegs(a, b, geo)
+	geo.variant = 3
+	left := ricochetLegs(a, b, geo)
+	if right.legs[0].to.x <= a.x || left.legs[0].to.x >= a.x {
+		t.Fatalf("edges don't vary: %v and %v", right.legs[0].to, left.legs[0].to)
+	}
+	for _, path := range []ballPath{left, right, boomerangLegs(a, b, geo), loopLegs(a, b, geo)} {
+		start, _ := path.at(a, 0, time.Second)
+		end, _ := path.at(a, 1, time.Second)
+		if start != a || end != b {
+			t.Errorf("path goes from %v to %v, want %v to %v", start, end, a, b)
+		}
+	}
+	pl := testBallPlan(settings.LyricBallRicochet)
+	first := pl.pose(6700*time.Millisecond, false)
+	if again := pl.pose(6700*time.Millisecond, false); first != again {
+		t.Error("the same song time changed the path")
+	}
+}
+
+func TestBallRoamsDuringLongGaps(t *testing.T) {
+	pl := testBallPlan(settings.LyricBallHop)
+	pl.words[1].EndMs = 1700
+	pl.words[2].StartMs = 7000
+	pl.next.at = 15000 * time.Millisecond
+	begin, end, ok := pl.roamWindow(1)
+	if !ok {
+		t.Fatal("long gap has no excursion")
+	}
+	if got := pl.wake(begin + 500*time.Millisecond); got != 0 {
+		t.Fatalf("ball doesn't request frames: %v", got)
+	}
+	start := pl.pose(begin, false)
+	during := pl.pose(begin+500*time.Millisecond, false)
+	last := pl.pose(end-time.Millisecond, false)
+	if ballDist(start.x, start.y, during.x, during.y) < 1 {
+		t.Fatal("ball didn't move")
+	}
+	if ballDist(start.x, start.y, last.x, last.y) > 1 {
+		t.Fatal("ball didn't return before its hop")
+	}
+	still := pl.pose(begin+500*time.Millisecond, true)
+	if !ballNear(still.x, start.x) || !ballNear(still.y, start.y) {
+		t.Fatal("reduced motion moved the ball")
+	}
+	pl.words[1].EndMs = pl.words[2].StartMs
+	if _, _, ok := pl.roamWindow(1); ok {
+		t.Fatal("sustained note treated as a gap")
+	}
+	pl.words[1].EndMs = 1700
+	pl.words[0].EndMs = 7000
+	if _, _, ok := pl.roamWindow(1); ok {
+		t.Fatal("overlapping sustained voice treated as a gap")
+	}
+}
+
 // TestBallPose has the ball come before its first word, sit on the letters of
 // a word, hop to the next only in the last of the gap before it, land as it
 // starts, squash and leave a ring, fly to the next line, and, where it
@@ -47,9 +106,7 @@ func TestBallPose(t *testing.T) {
 		{"the hop starts, still squashed", 1040 * time.Millisecond, 20, 95, 1, true, true, false},
 		{"halfway through the hop, lifted", 1270 * time.Millisecond, 70, 75, 1, false, true, false},
 		{"landed as the next word starts", 1500 * time.Millisecond, 120, 95, 1, true, true, false},
-		{"waiting in a long gap, no ring left", 3000 * time.Millisecond, 120, 95, 1, false, false, false},
 		{"halfway to the word after a gap", 3770 * time.Millisecond, 160, 77.5, 1, false, false, false},
-		{"on the last word", 5000 * time.Millisecond, 200, 95, 1, false, false, false},
 		{"halfway through the flight to the next line", 6720 * time.Millisecond, 110, 135, 1, false, false, true},
 		{"landed on the next line", 7000 * time.Millisecond, 20, 255, 1, true, true, false},
 	} {
@@ -125,7 +182,7 @@ func TestBallFlight(t *testing.T) {
 	}{
 		{"a hop with room", settings.LyricBallHop, 7000, 6440, 7000, true, true},
 		{"a boomerang with room", settings.LyricBallBoomerang, 7000, 5900, 7000, true, true},
-		{"a hop squeezed", settings.LyricBallHop, 4400, 4150, 4400, true, true},
+		{"a sustained word overlaps the next line", settings.LyricBallHop, 4400, 0, 0, false, true},
 		{"no room for a hop", settings.LyricBallHop, 4300, 0, 0, false, true},
 		{"no next line", settings.LyricBallHop, 7000, 0, 0, false, false},
 	} {
@@ -135,6 +192,17 @@ func TestBallFlight(t *testing.T) {
 		if ok != c.hasFlight || ok && (begin != ms(c.begin) || end != ms(c.end)) {
 			t.Errorf("%s: the flight is %v to %v, %v; want %v to %v, %v", c.name, begin, end, ok, ms(c.begin), ms(c.end), c.hasFlight)
 		}
+	}
+	pl := testBallPlan(settings.LyricBallHop)
+	pl.words[2].EndMs = 4150
+	pl.next.at = ms(4400)
+	if begin, end, ok := pl.flight(); !ok || begin != ms(4150) || end != ms(4400) {
+		t.Errorf("short gap: flight %v to %v, %v", begin, end, ok)
+	}
+	pl.words[2].StartMs, pl.words[2].EndMs = 4000, 4050
+	pl.next.at = ms(4300)
+	if begin, end, ok := pl.flight(); !ok || begin != ms(4050) || end != ms(4300) {
+		t.Errorf("short word gap: flight %v to %v, %v", begin, end, ok)
 	}
 }
 
@@ -151,8 +219,8 @@ func TestBallWake(t *testing.T) {
 		{"before the ball comes", 0, 700},
 		{"as the ball comes", 800, 0},
 		{"while its first landing rings", 1300, 0},
-		{"in the long gap, until the hop to the word after it", 3000, 540},
-		{"on the last word, until the flight", 5400, 1040},
+		{"wandering in the gap between words", 3000, 0},
+		{"wandering before the flight", 5400, 0},
 		{"in the flight", 6700, 0},
 		{"after the landing rings", 7500, -1},
 	} {
@@ -256,7 +324,8 @@ func TestBallRigKeepsAShortFlight(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	look := ballLook{ink: stageInk, radius: 5}
 	before := testBallPlan(settings.LyricBallHop)
-	before.next.at = ms(4390) // room: 240 ms, so a hop of 4150 to 4390
+	before.words[2].EndMs = 4000 // the last word has no usable end time
+	before.next.at = ms(4390)    // room: 240 ms, so a hop of 4150 to 4390
 	if b, e, ok := before.flight(); !ok || b != ms(4150) || e != ms(4390) {
 		t.Fatalf("the flight is %v to %v, %v", b, e, ok)
 	}
@@ -376,6 +445,12 @@ func TestResolveBallMotion(t *testing.T) {
 	}
 	if got := resolveBallMotion(settings.LyricBallHop, 0, ms(100)); got != nil {
 		t.Errorf("there is a %s in 100 ms", got.id)
+	}
+	for seed := range uint32(5) {
+		got := resolveBallMotion(settings.LyricBallMix, 0, ms(2000), seed)
+		if got != &ballMotions[1+seed] {
+			t.Errorf("mix variant %d chose %v", seed, got)
+		}
 	}
 	for _, id := range settings.LyricBallMotions {
 		if got := resolveBallMotion(id, 3, ms(50)); got != nil {

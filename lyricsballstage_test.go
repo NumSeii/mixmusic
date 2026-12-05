@@ -126,9 +126,8 @@ func ballDist(x0, y0, x1, y1 float32) float32 {
 	return float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
 }
 
-// TestStageBoomerangLeavesTheLyrics has the boomerang fly to the right of the
-// last word, over where the lyrics lie, and show there: the ball is not held
-// by the list's edges.
+// TestStageBoomerangLeavesTheLyrics checks that the boomerang is visible as
+// it swings away from the last word, whichever side the flight takes.
 func TestStageBoomerangLeavesTheLyrics(t *testing.T) {
 	s, tt := stageOn(t, ballSong, 4000*time.Millisecond, false)
 	s.set.LyricsBallMotion = settings.LyricBallBoomerang
@@ -139,15 +138,17 @@ func TestStageBoomerangLeavesTheLyrics(t *testing.T) {
 	pl := &rig.cur
 	last := pl.spots[len(pl.spots)-1]
 	// The farthest it gets, and when.
-	var far ballPose
-	var when time.Duration
-	begin, end, _ := pl.flight()
+	begin, end, ok := pl.flight()
+	if !ok {
+		t.Fatal("the boomerang has no flight")
+	}
+	far, when := pl.pose(begin, false), begin
 	for at := begin; at < end; at += 5 * time.Millisecond {
-		if po := pl.pose(at, false); po.x > far.x {
+		if po := pl.pose(at, false); ballAbs(po.x-last.x) > ballAbs(far.x-last.x) {
 			far, when = po, at
 		}
 	}
-	if far.x < last.x+pl.size {
+	if ballAbs(far.x-last.x) < pl.size {
 		t.Fatalf("the boomerang gets only to x %v, of a word at %v in a font %v high", far.x, last.x, pl.size)
 	}
 	ballAt(t, s, tt, when)
@@ -173,7 +174,7 @@ func TestStageBallMotions(t *testing.T) {
 	}{
 		{settings.LyricBallLoop, 5000 * time.Millisecond, 0, settings.LyricBallLoop},
 		{settings.LyricBallMix, 5000 * time.Millisecond, 0, settings.LyricBallHop},
-		{settings.LyricBallMix, 12000 * time.Millisecond, 1, settings.LyricBallBoomerang},
+		{settings.LyricBallMix, 12000 * time.Millisecond, 1, settings.LyricBallRicochet},
 	} {
 		s.set.LyricsBallMotion = c.set
 		s.drain()

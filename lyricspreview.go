@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/fzn0x/mixmusic/internal/player"
+	"github.com/fzn0x/mixmusic/internal/settings"
 	"github.com/fzn0x/mixmusic/lyrics"
 )
 
@@ -78,7 +79,9 @@ func (s *shell) lyricPreview(c *ui.Context) {
 		b = s.art.get(c, artworkURL(cur.Track.Artwork, 64), 64)
 	}
 	accent := k.accent
-	box.Background(ui.Color{A: 255}).Draw(func(p *ui.Painter, r ui.Rect) { paintStageGround(p, r, b, accent, style.scrim) })
+	if style.id != settings.LyricStyleKinetic {
+		box.Background(ui.Color{A: 255}).Draw(func(p *ui.Painter, r ui.Rect) { paintStageGround(p, r, b, accent, style.scrim) })
+	}
 	// The made-up song's time, and how far into it the preview is: it starts as
 	// the preview is first built.
 	ls := &s.lyricsView
@@ -89,11 +92,55 @@ func (s *shell) lyricPreview(c *ui.Context) {
 	if s.inView(c, box) {
 		// Built anew as often as a player tells the time, and as a line ends,
 		// when the next is sung.
-		c.After(min(previewTick, previewLineFor-pos%previewLineFor))
+		tick := previewTick
+		if style.id == settings.LyricStyleKinetic && !c.Preferences().ReduceMotion {
+			tick = 33 * time.Millisecond
+		}
+		c.After(min(tick, previewLineFor-pos%previewLineFor))
 	}
 	n := len(previewLines)
 	active := int(pos / previewLineFor)
 	state := &player.State{Playing: true, Position: pos, Speed: 1}
+	if style.id == settings.LyricStyleKinetic {
+		line := previewLines[active%n]
+		words := previewWordsOf(active)
+		text, chunk, start := kineticChunk(line, words, pos)
+		perCycle, before := 0, 0
+		for i := range n {
+			_, last, _ := kineticChunk(previewLines[i], previewWordsOf(i), time.Duration(1<<63-1))
+			perCycle += last + 1
+			if i < active%n {
+				before += last + 1
+			}
+		}
+		colorIndex := (active/n)*perCycle + before + chunk
+		if strings.TrimSpace(text) == "" {
+			colorIndex--
+		}
+		ground, ink := kineticColors(colorIndex, c.Preferences().ReduceMotion)
+		box.Background(ground)
+		box.Children(func() {
+			w := box.Bounds().W
+			if w <= 0 {
+				w, _ = c.Size()
+				w = min(w, 560)
+			}
+			opacity := float32(1)
+			if !c.Preferences().ReduceMotion && pos >= start {
+				opacity = min(1, float32(pos-start)/float32(60*time.Millisecond))
+			}
+			if !c.Preferences().ReduceMotion {
+				current := lyrics.Line{Words: words}
+				next := lyrics.Line{TimeMs: int(time.Duration(active+1) * previewLineFor / time.Millisecond)}
+				if progress, ok := kineticGap(current, next, pos); ok {
+					opacity *= 1 - progress
+					kineticInterlude(c, w, previewHeight, ink, progress, pos, active)
+				}
+			}
+			kineticText(c, text, "", "", style, k.size(style.size*float32(s.set.LyricsSize))*previewScale, w, previewHeight, ink, opacity)
+		})
+		return
+	}
 	box.Children(func() {
 		ui.Column(c).Height(previewHeight).Justify(ui.Center).Padding(0, 14).Children(func() {
 			for d := -1; d <= 1; d++ {

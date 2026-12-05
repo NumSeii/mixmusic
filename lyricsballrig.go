@@ -116,6 +116,10 @@ func (r *ballRig) current(now time.Time, field ui.Rect) (pl *ballPlan, at time.D
 		return nil, 0, ballPose{}, ballPoint{}, false
 	}
 	at = r.clock.at(now)
+	// Keep the current line's field even while its predecessor is in flight.
+	// The predecessor's geometry is shifted with the scrolling lyrics, so its
+	// field must be in the same coordinates before the shift is applied.
+	r.cur.field = field
 	pl = &r.cur
 	if r.hasPrev {
 		if r.inbound(at) {
@@ -127,7 +131,7 @@ func (r *ballRig) current(now time.Time, field ui.Rect) (pl *ballPlan, at time.D
 			r.hasPrev = false
 		}
 	}
-	pl.field = field
+	pl.field = ui.Rect{X: field.X - shift.x, Y: field.Y - shift.y, W: field.W, H: field.H}
 	po = pl.pose(at, r.still)
 	return pl, at, po, shift, po.ok && po.scale > 0
 }
@@ -215,8 +219,8 @@ func (l *sungLine) publishBall(p *ui.Painter, g *sungLayout, x, y float32, font 
 		l.nextSpots = l.nextShaped.spots(l.nextSpots)
 		if len(l.nextSpots) > 0 && l.nextSpots[0].x >= 0 {
 			first, at := l.nextSpots[0], ms(f.nextWord.StartMs)
-			room := at - (ms(stops[len(stops)-1].StartMs) + ballRest)
-			if m := resolveBallMotion(f.motion, f.line, room); m != nil {
+			room := at - pl.finished(len(stops)-1)
+			if m := resolveBallMotion(f.motion, f.line, room, pl.variant()); m != nil {
 				pl.motion, pl.hasNext = m, true
 				pl.next = ballArrival{at: at, spot: ballPoint{x + first.x, col.Y + col.H + f.top + first.y}}
 			}

@@ -15,8 +15,8 @@ import (
 // walks along: an arc, as of a ball thrown, a fall, a loop or a curve. A
 // motion takes as long as it takes when the line's words leave room for it,
 // and is squeezed down to its least when they leave less; where they leave less
-// still, the ball hops. The motion that mixes them is a different one for each
-// line, in turn, among those with room.
+// still, the ball hops. The motion that mixes them varies by line, among those
+// with room.
 
 // ballMotion is a motion of the ball between lines.
 type ballMotion struct {
@@ -35,6 +35,7 @@ type ballMotion struct {
 type ballGeo struct {
 	size, radius float32
 	field        ui.Rect
+	variant      uint32
 }
 
 // ballMotions are the motions, in the order of settings.LyricBallMotions,
@@ -49,7 +50,7 @@ var ballMotions = []ballMotion{
 		takes: 1200 * time.Millisecond, least: 700 * time.Millisecond, legs: loopLegs},
 	{id: settings.LyricBallDive, name: "Dive", about: "It rises a little, as to gather itself, and drops to the next line.",
 		takes: 850 * time.Millisecond, least: 320 * time.Millisecond, legs: diveLegs},
-	{id: settings.LyricBallRicochet, name: "Ricochet", about: "It bounces off the right edge of the lyrics and their floor.",
+	{id: settings.LyricBallRicochet, name: "Ricochet", about: "It bounces off an edge of the lyrics and their floor.",
 		takes: 1500 * time.Millisecond, least: 900 * time.Millisecond, legs: ricochetLegs},
 }
 
@@ -66,18 +67,21 @@ func ballMotionOf(id settings.LyricBallMotion) *ballMotion {
 
 // resolveBallMotion returns the motion the ball goes from line line to the
 // next in, when the last word of the line leaves room before the next
-// starts: the motion chosen, or, for the one that mixes, the line's turn,
-// or the next in turn that fits; a hop where the one chosen doesn't fit; nil
+// starts: the motion chosen, or, for the one that mixes, a stable variant
+// that fits; a hop where the one chosen doesn't fit; nil
 // where not even a hop does.
-func resolveBallMotion(id settings.LyricBallMotion, line int, room time.Duration) *ballMotion {
+func resolveBallMotion(id settings.LyricBallMotion, line int, room time.Duration, variants ...uint32) *ballMotion {
 	hop := ballMotionOf(settings.LyricBallHop)
 	if id == settings.LyricBallMix {
-		// The line's turn is among all the motions, whatever room the lines
-		// before it had; where its own doesn't fit the pause, the next that does
-		// is taken.
+		// A stable variant chooses the first candidate. If it doesn't fit the
+		// pause, the next candidate that does is taken.
 		n := len(ballMotions) - 1
+		turn := max(line, 0) % n
+		if len(variants) > 0 {
+			turn = int(variants[0] % uint32(n))
+		}
 		for j := range n {
-			if m := &ballMotions[1+(max(line, 0)+j)%n]; m.least <= room {
+			if m := &ballMotions[1+(turn+j)%n]; m.least <= room {
 				return m
 			}
 		}
@@ -202,23 +206,34 @@ func hopLegs(a, b ballPoint, g ballGeo) ballPath {
 	return ballLegs(ballLeg{kind: legArc, to: b, weight: 1, lift: lift})
 }
 
-// boomerangLegs throw the ball out to the right, past the end of the line
-// and as far as the lyrics reach, and curve it back, from above, to the first
-// word of the next line.
+// boomerangLegs send the ball towards one side, then curve it back from
+// above to the first word of the next line.
 func boomerangLegs(a, b ballPoint, g ballGeo) ballPath {
 	s := g.size
 	out := max(g.field.X+g.field.W-g.radius-0.3*s, a.x+1.6*s)
+	if g.variant&1 != 0 && g.field.W > 2*g.radius {
+		out = g.field.X + g.radius + 0.3*s
+	}
+	if g.field.W > 2*g.radius && a.x >= g.field.X && a.x <= g.field.X+g.field.W {
+		out = max(g.field.X+g.radius, min(out, g.field.X+g.field.W-g.radius))
+	}
+	height := float32(1.2) + float32((g.variant>>1)%5)*0.15
 	return ballLegs(ballLeg{kind: legCurve, to: b, weight: 1,
-		c1: ballPoint{out, a.y - 1.5*s}, c2: ballPoint{out - 0.3*s, b.y - 2.2*s}})
+		c1: ballPoint{out, a.y - height*s}, c2: ballPoint{out, b.y - (height+0.7)*s}})
 }
 
-// loopLegs turn the ball once round a circle over the last word, setting
-// out to the left, then arc it down to the next line.
+// loopLegs turn the ball once round a circle over the last word, then arc
+// it down to the next line.
 func loopLegs(a, b ballPoint, g ballGeo) ballPath {
 	s := g.size
 	lift := min(max(0.18*ballAbs(b.x-a.x), 0.9*s), 1.7*s)
+	dir := float32(-1)
+	if g.variant&1 != 0 {
+		dir = 1
+	}
+	radius := (float32(0.5) + float32((g.variant>>1)%4)*0.1) * s
 	return ballLegs(
-		ballLeg{kind: legLoop, weight: 0.5, lift: 0.6 * s, dir: -1},
+		ballLeg{kind: legLoop, weight: 0.5, lift: radius, dir: dir},
 		ballLeg{kind: legArc, to: b, weight: 0.5, lift: lift},
 	)
 }
@@ -233,14 +248,25 @@ func diveLegs(a, b ballPoint, g ballGeo) ballPath {
 	)
 }
 
-// ricochetLegs have the ball hit the right edge of the lyrics, fall to
+// ricochetLegs have the ball hit an edge of the lyrics, fall to
 // their floor, and bounce up to the first word of the next line.
 func ricochetLegs(a, b ballPoint, g ballGeo) ballPath {
 	s, f := g.size, g.field
 	right := max(f.X+f.W-g.radius-0.2*s, a.x+1.2*s)
+	if g.variant&1 != 0 && f.W > 2*g.radius {
+		right = f.X + g.radius + min(0.2*s, (f.W-2*g.radius)/2)
+	}
 	floor := max(f.Y+f.H-g.radius-0.08*f.H, b.y+3*s)
-	wall := ballPoint{right, a.y + 0.28*(floor-a.y)}
-	ground := ballPoint{(right + b.x) / 2, floor}
+	if f.W > 2*g.radius && a.x >= f.X && a.x <= f.X+f.W {
+		right = max(f.X+g.radius, min(right, f.X+f.W-g.radius))
+	}
+	if f.H > 2*g.radius && b.y >= f.Y && b.y <= f.Y+f.H {
+		floor = min(floor, f.Y+f.H-g.radius)
+	}
+	wallPart := float32(0.2) + float32((g.variant>>1)%7)*0.07
+	groundPart := float32(0.3) + float32((g.variant>>4)%5)*0.1
+	wall := ballPoint{right, a.y + wallPart*(floor-a.y)}
+	ground := ballPoint{lerp(right, b.x, groundPart), floor}
 	return ballLegs(
 		ballLeg{kind: legArc, to: wall, weight: 0.24, lift: 0.5 * s, bounce: true},
 		ballLeg{kind: legFall, to: ground, weight: 0.26, bounce: true},

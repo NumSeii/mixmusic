@@ -16,6 +16,9 @@ import (
 // pixels is where the ball's bottom was to be.
 func TestStageBallTouchesTheLettersInEveryStyle(t *testing.T) {
 	for _, id := range settings.LyricStyles {
+		if id == settings.LyricStyleKinetic {
+			continue // Kinetic has no bouncing ball.
+		}
 		t.Run(string(id), func(t *testing.T) {
 			s, tt := stageOn(t, stageSong, 14000*time.Millisecond, false)
 			s.set.LyricsStyle = id

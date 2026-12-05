@@ -51,29 +51,31 @@ func (s *shell) lyricStyleSettings(c *ui.Context) {
 				s.save()
 			}
 		}, "font")
-		s.row(c, "Bouncing ball", "A ball hops from word to word over the line sung, as its words are sung, and flies to the next line. Only for lyrics timed word by word.", func() {
-			if s.switchOf(c.Key("lyric-ball"), &s.set.LyricsBall).Label("Show the bouncing ball").Changed() {
-				s.save()
-			}
-		}, "karaoke")
-		if s.set.LyricsBall {
-			// How the ball goes from a line to the next: one motion, or a
-			// different one for each line.
-			labels, chosen := make([]string, len(ballMotions)), ""
-			for i, m := range ballMotions {
-				labels[i] = m.name
-				if m.id == s.set.LyricsBallMotion {
-					chosen = m.name
+		if s.set.LyricsStyle != settings.LyricStyleKinetic {
+			s.row(c, "Bouncing ball", "A ball hops from word to word over the line sung, as its words are sung, and flies to the next line. Only for lyrics timed word by word.", func() {
+				if s.switchOf(c.Key("lyric-ball"), &s.set.LyricsBall).Label("Show the bouncing ball").Changed() {
+					s.save()
 				}
-			}
-			s.row(c, "Ball between lines", ballMotionOf(s.set.LyricsBallMotion).about, func() {
-				if s.selectOf(c.Key("lyric-ball-motion"), &chosen, labels).Width(200).Label("Motion between lines").Changed() {
-					if i := slices.Index(labels, chosen); i >= 0 {
-						s.set.LyricsBallMotion = ballMotions[i].id
-						s.save()
+			}, "karaoke")
+			if s.set.LyricsBall {
+				// How the ball goes from a line to the next: one motion, or a
+				// different one for each line.
+				labels, chosen := make([]string, len(ballMotions)), ""
+				for i, m := range ballMotions {
+					labels[i] = m.name
+					if m.id == s.set.LyricsBallMotion {
+						chosen = m.name
 					}
 				}
-			}, "boomerang", "loop", "motion", "animation")
+				s.row(c, "Ball between lines", ballMotionOf(s.set.LyricsBallMotion).about, func() {
+					if s.selectOf(c.Key("lyric-ball-motion"), &chosen, labels).Width(200).Label("Motion between lines").Changed() {
+						if i := slices.Index(labels, chosen); i >= 0 {
+							s.set.LyricsBallMotion = ballMotions[i].id
+							s.save()
+						}
+					}
+				}, "boomerang", "loop", "motion", "animation")
+			}
 		}
 		s.row(c, "Full-screen lyrics", "Cover the window with the lyrics of what plays, over its blurred cover.", func() {
 			if s.button(c, "lyric-stage-show", "show", false).Clicked() {
